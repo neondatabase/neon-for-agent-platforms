@@ -32,20 +32,21 @@ skills-ref validate skills/neon-postgres-agent-platforms
 
 ## CI/CD
 
-Neon maintains **two** agent-skill repositories with a shared, hardened CI pipeline. Keep them aligned when you change CI/CD in either repo.
+Neon maintains **three** agent-skill repositories with a shared, hardened CI pipeline. Keep them aligned when you change CI/CD in any of them.
 
 | Repo | GitHub | What CI validates |
 | --- | --- | --- |
-| **agent-skills** | [neondatabase/agent-skills](https://github.com/neondatabase/agent-skills) | Every skill under `skills/` via `skills-ref`, plus Cursor and Claude plugin manifests under `plugins/` |
-| **neon-for-agent-platforms** (this repo) | [neondatabase/neon-for-agent-platforms](https://github.com/neondatabase/neon-for-agent-platforms) | Every skill under `skills/` via `skills-ref` |
+| **agent-skills** | [neondatabase/agent-skills](https://github.com/neondatabase/agent-skills) | Every skill under `skills/` via `skills-ref`, its reference graph, and external HTTP(S) links, plus plugin manifests and vendored copies |
+| **neon-for-agent-platforms** (this repo) | [neondatabase/neon-for-agent-platforms](https://github.com/neondatabase/neon-for-agent-platforms) | Every skill under `skills/` via `skills-ref`, its reference graph, and external HTTP(S) links |
+| **postgres-skills** | [neondatabase/postgres-skills](https://github.com/neondatabase/postgres-skills) | Every skill under `skills/` via `skills-ref`, its reference graph, and external HTTP(S) links |
 
-Shared pipeline shape (both repos):
+Shared pipeline shape (all three repos):
 
-- Workflow: `.github/workflows/validate.yml` (job name **Validate**)
+- Workflows: `.github/workflows/validate.yml` (job name **Validate**) and `.github/workflows/check-links.yml` (job name **Check external links**, daily schedule + PR/main push; zero-dependency `scripts/check-skill-links.mjs`)
 - Install: `npm ci --ignore-scripts` from `package-lock.json`
-- Entry point: `npm run validate:ci`
+- Entry points: `npm run validate:ci` and `npm run validate:links`
 - Supply chain: SHA-pinned GitHub Actions, exact-pinned npm dependencies (`save-exact=true` in `.npmrc`, no ranges and no unpinned `npx`), `package-lock.json` resolving from `registry.npmjs.org`, `harden-runner` egress audit, Dependabot for `github-actions` + `npm`
 
-**Repo-specific:** this repo has no `plugins/`, so `validate:ci` is skills-only. The `agent-skills` repo additionally validates Cursor/Claude plugin manifests (`validate:plugins`) and filters on `plugins/**` — that's an intentional difference to preserve, not drift to "fix".
+**Repo-specific:** this repo has no `plugins/`, so `validate:ci` covers skills and references only. The `agent-skills` repo additionally validates Cursor/Claude plugin manifests (`validate:plugins`) and filters on `plugins/**` — that's an intentional difference to preserve, not drift to "fix".
 
-**When you change CI/CD here** — workflow triggers, install hardening, `skills-ref` pinning, Dependabot config, or validate scripts — **apply the same change to [neondatabase/agent-skills](https://github.com/neondatabase/agent-skills)**, preserving each repo's intentional differences (that repo keeps its plugin validation and `plugins/**` path filter).
+**When you change CI/CD here** — workflow triggers, install hardening, `skills-ref` pinning, Dependabot config, or shared validate/link-check scripts — **apply the same change to [neondatabase/agent-skills](https://github.com/neondatabase/agent-skills) and [neondatabase/postgres-skills](https://github.com/neondatabase/postgres-skills)**, preserving each repo's intentional differences (that repo keeps its plugin validation and `plugins/**` path filter).
