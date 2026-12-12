@@ -56,10 +56,10 @@ if (sub === "bootstrap-dev") {
       process.env.NEON_SNAPSHOT_BOOTSTRAP_NAME?.trim() ??
       `bootstrap-from-prod-${runId}`,
   });
-  // No `targetBranchId` → restore as a new branch.
   const branch = await neon.snapshots.restore({
     projectId,
     snapshotId: snapshot.id,
+    finalize: false,
     name: newName,
   });
   console.log(
@@ -112,7 +112,7 @@ if (sub === "promote") {
   console.error(
     "[promote] 3/3 Restore dev snapshot onto prod (finalize); brief connection drop on prod...",
   );
-  await neon.snapshots.restore({
+  const restored = await neon.snapshots.restore({
     projectId,
     snapshotId: candidate.id,
     targetBranchId: prodId,
@@ -121,18 +121,16 @@ if (sub === "promote") {
       process.env.NEON_RESTORE_BACKUP_BRANCH_NAME ?? `before_promote_${runId}`,
   });
 
-  console.error(
-    "[promote] Done. Re-fetch prod branch id after finalize if you store it (Neon may rotate branch id).",
-  );
   console.log(
     JSON.stringify(
       {
         phase: "promote",
         prodBranchIdBeforeNote: prodId,
+        restoredBranchId: restored.id,
         rollbackSnapshotId: rollback.id,
         promotedSnapshotId: candidate.id,
         warning:
-          "Production writes after rollbackSnapId was taken are not included. Delete orphaned backup branches when ready.",
+          "Production now contains the dev snapshot. Verify it before deleting the previous production branch.",
       },
       null,
       2,
@@ -162,7 +160,7 @@ if (sub === "refresh-dev") {
   });
 
   console.error("[refresh-dev] 2/2 Restore prod snapshot onto dev...");
-  await neon.snapshots.restore({
+  const restored = await neon.snapshots.restore({
     projectId,
     snapshotId: prodSnap.id,
     targetBranchId: devBranchId,
@@ -178,6 +176,7 @@ if (sub === "refresh-dev") {
         phase: "refresh-dev",
         prodBranchId: prodId,
         devBranchId,
+        restoredBranchId: restored.id,
         prodSnapshotId: prodSnap.id,
       },
       null,
@@ -198,7 +197,7 @@ if (sub === "rollback-prod") {
   const prodId = await prodBranchId();
 
   console.error("[rollback-prod] Restore snapshot onto prod...");
-  await neon.snapshots.restore({
+  const restored = await neon.snapshots.restore({
     projectId,
     snapshotId: snap,
     targetBranchId: prodId,
@@ -212,6 +211,7 @@ if (sub === "rollback-prod") {
       {
         phase: "rollback-prod",
         prodBranchId: prodId,
+        restoredBranchId: restored.id,
         restoredFromSnapshotId: snap,
       },
       null,

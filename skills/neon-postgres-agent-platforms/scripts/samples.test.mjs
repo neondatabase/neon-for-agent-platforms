@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { devNull } from "node:os";
+import { test } from "node:test";
+
+test("auth-users meta explains Managed Better Auth without credentials", () => {
+  const output = execFileSync(
+    process.execPath,
+    ["dist/scripts/auth-users.js", "meta"],
+    {
+      encoding: "utf8",
+      env: { DOTENV_CONFIG_PATH: devNull },
+    },
+  );
+  const { postgres, rest, envForThisScript } = JSON.parse(output);
+  assert.match(postgres.listUsersExampleSql, /FROM neon_auth\.user\b/);
+  assert.equal(
+    rest.createUser,
+    "POST /api/v2/projects/{project_id}/branches/{branch_id}/auth/users",
+  );
+  assert.ok(envForThisScript.create.includes("NEON_BRANCH_ID"));
+  assert.ok(envForThisScript.delete.includes("AUTH_USER_ID"));
+});
+
+// The locked SDK can finalize against the source when both options are omitted.
+// Check the examples agents copy without executing a destructive restore.
+for (const [file, replacements] of [
+  ["promote-safe-production.ts", 3],
+  ["restore-snapshot.ts", 1],
+  ["versioning-flow.ts", 1],
+]) {
+  test(`${file} makes restore intent explicit and reports the active ID`, () => {
+    const source = readFileSync(file, "utf8");
+    const calls = [
+      ...source.matchAll(/await neon\.snapshots\.restore\(\{([\s\S]*?)\}\);/g),
+    ];
+    if (file === "promote-safe-production.ts") {
+      const [, bootstrap] = calls.shift();
+      assert.match(bootstrap, /\bfinalize:\s*false\b/);
+    }
+    assert.equal(calls.length, replacements);
+    for (const [, input] of calls) {
+      assert.match(input, /\btargetBranchId\b/);
+      assert.match(input, /\bfinalize:\s*true\b/);
+    }
+    assert.equal(
+      source.match(/restoredBranchId:\s*restored\.id\b/g)?.length,
+      replacements,
+    );
+  });
+}

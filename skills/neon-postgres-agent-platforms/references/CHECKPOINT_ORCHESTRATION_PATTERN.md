@@ -1,44 +1,65 @@
-# Full-stack checkpoint orchestration (pattern)
+# Restore a generated app
 
-**Read [COMPOUND_CHECKPOINTS_FOR_AGENT_PLATFORMS.md](COMPOUND_CHECKPOINTS_FOR_AGENT_PLATFORMS.md) first** for the **“what to record”** dimension table. **This doc** is about **how** meta DB, workflows, Neon API usage, and restore steps usually layer.
+Start with the [compound checkpoint record](COMPOUND_CHECKPOINTS_FOR_AGENT_PLATFORMS.md).
+The platform coordinates the app deployment and the Neon calls. Keep its
+version records outside the database being restored.
 
-Agent platforms usually implement **checkpoints as orchestration**, not a single Management API script. A useful mental model: pair **source revision** (Git commit, template hash, artifact digest, or codegen bundle id) with **Neon database state** (snapshot id, branch id, project id) and store both in **your** meta-database or ledger, alongside secrets, deployment URLs, and agent run metadata. The compound record itself is defined in **COMPOUND_CHECKPOINTS** (link above).
+## Save a version
 
-This skill’s **`scripts/*.ts`** files stay **API-sized**: they cover the Neon control-plane slice only. Your product adds workflows, HTTP routes, durable jobs, and schema.
+1. Authorize the tenant and resolve the project and active branch from your
+   own records. Coordinate writes and deployments so the source revision
+   and database state describe the same release.
+2. Check snapshot capacity and confirm that the branch is a root branch.
+   Create a [snapshot](../scripts/snapshot.ts) and wait for readiness.
+3. Store the snapshot ID alongside the source revision, deployment and
+   secret version references. Expose the checkpoint after all parts succeed.
 
----
+## Restore a version
 
-## Typical layers (abstract)
+Verify the checkpoint belongs to this tenant and project. Resolve the
+**current** target branch ID. An earlier restore may have replaced the
+branch recorded at checkpoint time.
 
-| Layer | Responsibility |
-| ----- | ---------------- |
-| **Neon integration** | Wrap `@neon/sdk`: projects, branches, logical snapshots, restore, connection URIs, readiness polling (patterns align with [`utils.ts`](../scripts/utils.ts) and the sample scripts). |
-| **Meta database** | Version rows that bind `neon_snapshot_id` (and related Neon ids) to `git_commit_hash` / artifact id / timestamps / optional assistant or run ids. Often separate tables for tenant secrets or env snapshots. |
-| **Checkpoint workflow** | When the user or agent creates a checkpoint: resolve **latest source revision** and **create a Neon snapshot** (often in parallel), then insert one **version** row so code and DB state stay aligned. |
-| **HTTP or queue entry** | User-facing `POST …/checkpoint` or internal job that starts the workflow (workflow engine is product-specific). |
-| **Restore** | Load version row → restore matching secrets/env → align source control or deployment to the recorded revision → **apply Neon snapshot** to the correct branch in a defined order. |
+### Preview only
 
----
+Call `snapshots.restore` with `finalize: false` and the intended `targetBranchId`.
+Wait for readiness, then inspect the new branch with its own connection string.
+Leave the active branch and its stored ID unchanged. Remove the preview when
+it's no longer needed.
 
-## Mapping Neon operations to samples here
+### Replace the active branch
 
-| Neon-shaped concern | Sample in this skill (`scripts/`) |
-| ------------------- | ----------------------------------------------- |
-| Create logical snapshot | [`snapshot.ts`](../scripts/snapshot.ts) |
-| Restore snapshot onto a branch | [`restore-snapshot.ts`](../scripts/restore-snapshot.ts) |
-| Snapshot → branch → restore demo | [`versioning-flow.ts`](../scripts/versioning-flow.ts) |
-| Provision project + enable branch Auth (admin) | [`create-project-with-auth.ts`](../scripts/create-project-with-auth.ts) |
+1. Check the checkpoint record. A [snapshot can only be finalized once](https://neon.com/docs/guides/backup-restore.md#one-step-restore).
+   Use a different snapshot if this one was already finalized. Confirm the
+   target and data loss with the user, pause writes and stage the app revision.
+2. If the user approved an existing preview for this target, call
+   `branches.finalizeRestore` with the **preview branch ID**. Otherwise, use
+   [a one-step restore](../scripts/restore-snapshot.ts) with the explicit
+   target and `finalize: true`. Wait for operations to complete. The
+   [sample client](../scripts/utils.ts) enables readiness polling.
+3. Mark the snapshot finalized and save the preview ID or the one-step
+   sample's `restoredBranchId` as the new active ID. The hostname
+   stays stable. For a protected target, retrieve fresh connection strings
+   because the role passwords change. Resolve the app's secret references
+   using the current database credentials.
+4. Verify the app against the restored branch before resuming traffic.
+   Retain the previous branch until rollback is no longer needed, then
+   remove it to avoid extra storage charges.
 
----
+## Verify the samples
 
-## Auth providers
+Use a disposable project with a default root branch and room for more
+root branches and manual snapshots. Set `NEON_PROJECT_ID` and follow the
+[sample catalog](MANAGEMENT_API_SAMPLES.md#promotion-and-rollback).
 
-Products differ on **Neon Auth** setup (`better_auth`, other providers, or separate IdPs). The Management API samples use **`create-project-with-auth.ts`** for the **`better_auth`** path; Neon Auth APIs and Console flows are documented on **[neon.com/docs](https://neon.com/docs)**.
+1. Record the default branch ID. Run `npm run promote-safe -- bootstrap-dev`.
+   Check that production still has its original ID and that `newDevBranchId`
+   identifies a separate dev root.
+2. Set `NEON_DEV_BRANCH_ID` to that dev ID. Run `npm run promote-safe -- refresh-dev`.
+   Compare `npm run branch -- list` with the JSON output. The active dev
+   branch should have `restoredBranchId`, distinct from the old `devBranchId`.
+   Production should still have the original ID.
+3. Remove the disposable project after checking its ID.
 
----
-
-## Further reading
-
-- **[MANAGEMENT_API_SAMPLES.md](MANAGEMENT_API_SAMPLES.md)** — env vars and npm commands for the scripts above.
-- **[COMPOUND_CHECKPOINTS_FOR_AGENT_PLATFORMS.md](COMPOUND_CHECKPOINTS_FOR_AGENT_PLATFORMS.md)** — dimensions to persist beyond Neon ids.
-- **[AI database versioning](https://neon.com/docs/ai/ai-database-versioning.md)** — Neon semantics for snapshots and restore.
+See [database versioning](https://neon.com/docs/ai/ai-database-versioning.md)
+for the API's restore and cleanup behavior.

@@ -13,7 +13,7 @@ Sample code and a companion Agent Skill for the [Neon AI Agent Program](https://
 | `skills/neon-postgres-agent-platforms/` | Companion agent skill (`SKILL.md`, references) |
 | `skills/neon-postgres-agent-platforms/scripts/` | Runnable `@neon/sdk` TypeScript samples (separate `package.json`) |
 
-For connection strings, drivers, ORMs, and general Neon app integration, use the [neon-postgres skill](https://github.com/neondatabase/agent-skills) and [Neon docs](https://neon.com/docs) first.
+For a single app, start with the [core Neon skills](https://github.com/neondatabase/agent-skills): `neon` for setup and service selection, `neon-postgres` for connections, drivers and ORMs, and the service-specific skills for Auth, Object Storage, Functions, AI Gateway and Realtime.
 
 ## Validation
 
@@ -23,6 +23,8 @@ Before opening a PR, run the same checks as CI:
 npm ci --ignore-scripts
 npm run validate:ci
 ```
+
+For changes to the samples, run `npm ci --ignore-scripts` and `npm test` in `skills/neon-postgres-agent-platforms/scripts/`. The test builds the samples and runs without credentials. See [restore verification](skills/neon-postgres-agent-platforms/references/CHECKPOINT_ORCHESTRATION_PATTERN.md#verify-the-samples) for the disposable project workflow.
 
 To validate a single skill directly:
 
