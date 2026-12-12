@@ -50,6 +50,12 @@ it's no longer needed.
 
 ## Verify the samples
 
+To test both IDs saved by an older `bootstrap-dev`, export `NEON_API_KEY`
+and `NEON_ORG_ID` for a test organization. In `scripts/`, run
+`npm run build && node --test promote-safe.live.mjs`. The test creates a
+disposable project, reproduces the replacement, checks that `refresh-dev`
+and `promote` leave branch and snapshot IDs unchanged, then deletes the project.
+
 Use a disposable project with a default root branch and room for more
 root branches and manual snapshots. Set `NEON_PROJECT_ID` and follow the
 [sample catalog](MANAGEMENT_API_SAMPLES.md#promotion-and-rollback).

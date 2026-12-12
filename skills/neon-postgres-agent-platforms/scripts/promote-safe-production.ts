@@ -31,9 +31,9 @@ async function production(devBranchId?: string) {
     process.exit(1);
   }
   const neon = apiKey ? neonClient(apiKey) : undefined;
+  const prodOverride = process.env.NEON_PROD_BRANCH_ID?.trim();
   const prodId =
-    process.env.NEON_PROD_BRANCH_ID?.trim() ||
-    (neon && (await getProductionBranchId(neon, projectId)));
+    prodOverride || (neon && (await getProductionBranchId(neon, projectId)));
   if (devBranchId && devBranchId === prodId) {
     console.error(
       "NEON_DEV_BRANCH_ID points to production. Run npm run promote-safe -- bootstrap-dev to create a separate dev branch. Replace the old bootstrap ID with newDevBranchId.",
@@ -43,6 +43,18 @@ async function production(devBranchId?: string) {
   if (!neon || !prodId) {
     console.error("Set NEON_API_KEY.");
     process.exit(1);
+  }
+  if (devBranchId && prodOverride) {
+    const dev = await neon.branches.get({ projectId, branchId: devBranchId });
+    if (
+      dev.restore_status === "finalized" &&
+      dev.restored_as === prodOverride
+    ) {
+      console.error(
+        "NEON_DEV_BRANCH_ID replaced the configured production branch. Correct or unset NEON_PROD_BRANCH_ID, then run npm run promote-safe -- bootstrap-dev to create a separate dev branch. Set NEON_DEV_BRANCH_ID to newDevBranchId.",
+      );
+      process.exit(1);
+    }
   }
   return { neon, projectId, prodId };
 }
