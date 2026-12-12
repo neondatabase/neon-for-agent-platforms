@@ -1,1 +1,3 @@
 node_modules/
+skills/neon-postgres-agent-platforms/scripts/.env
+skills/neon-postgres-agent-platforms/scripts/dist/
