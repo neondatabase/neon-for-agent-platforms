@@ -9,8 +9,10 @@ version records outside the database being restored.
 1. Authorize the tenant and resolve the project and active branch from your
    own records. Coordinate writes and deployments so the source revision
    and database state describe the same release.
-2. Check snapshot capacity and confirm that the branch is a root branch.
-   Create a [snapshot](../scripts/snapshot.ts) and wait for readiness.
+2. Check snapshot capacity and confirm that the active branch is a root.
+   Pass its ID as `branchId` to `await neon.snapshots.create({ projectId, branchId })`
+   and wait for readiness. The [snapshot.ts sample](../scripts/snapshot.ts)
+   always snapshots the project's default branch.
 3. Store the snapshot ID alongside the source revision, deployment and
    secret version references. Expose the checkpoint after all parts succeed.
 
@@ -52,14 +54,19 @@ Use a disposable project with a default root branch and room for more
 root branches and manual snapshots. Set `NEON_PROJECT_ID` and follow the
 [sample catalog](MANAGEMENT_API_SAMPLES.md#promotion-and-rollback).
 
-1. Record the default branch ID. Run `npm run promote-safe -- bootstrap-dev`.
+1. Leave `NEON_PROD_BRANCH_ID` unset. Set `NEON_DEV_BRANCH_ID` to the default
+   branch ID. Run `npm run promote-safe -- refresh-dev` and
+   `npm run promote-safe -- promote`. Both should refuse. Check that
+   `npm run branch -- list` and `npm run list-snapshots` show the same IDs
+   before and after each command.
+2. Run `npm run promote-safe -- bootstrap-dev`.
    Check that production still has its original ID and that `newDevBranchId`
    identifies a separate dev root.
-2. Set `NEON_DEV_BRANCH_ID` to that dev ID. Run `npm run promote-safe -- refresh-dev`.
+3. Set `NEON_DEV_BRANCH_ID` to that dev ID. Run `npm run promote-safe -- refresh-dev`.
    Compare `npm run branch -- list` with the JSON output. The active dev
    branch should have `restoredBranchId`, distinct from the old `devBranchId`.
    Production should still have the original ID.
-3. Remove the disposable project after checking its ID.
+4. Remove the disposable project after checking its ID.
 
 See [database versioning](https://neon.com/docs/ai/ai-database-versioning.md)
 for the API's restore and cleanup behavior.

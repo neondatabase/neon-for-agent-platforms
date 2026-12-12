@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { test } from "node:test";
@@ -22,6 +22,30 @@ test("auth-users meta explains Managed Better Auth without credentials", () => {
   assert.ok(envForThisScript.create.includes("NEON_BRANCH_ID"));
   assert.ok(envForThisScript.delete.includes("AUTH_USER_ID"));
 });
+
+for (const command of ["refresh-dev", "promote"]) {
+  test(`${command} refuses production as dev before taking snapshots`, () => {
+    const result = spawnSync(
+      process.execPath,
+      ["dist/scripts/promote-safe-production.js", command],
+      {
+        encoding: "utf8",
+        env: {
+          DOTENV_CONFIG_PATH: devNull,
+          NEON_PROJECT_ID: "sample",
+          NEON_PROD_BRANCH_ID: "br-production",
+          NEON_DEV_BRANCH_ID: " br-production ",
+        },
+      },
+    );
+    assert.equal(result.status, 1);
+    assert.match(
+      result.stderr,
+      /^NEON_DEV_BRANCH_ID .*production.*bootstrap-dev/,
+    );
+    assert.equal(result.stdout, "");
+  });
+}
 
 // The locked SDK can finalize against the source when both options are omitted.
 // Check the examples agents copy without executing a destructive restore.

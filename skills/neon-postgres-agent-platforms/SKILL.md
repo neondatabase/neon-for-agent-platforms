@@ -159,8 +159,11 @@ const tools = createNeonTools({
 ## Version a generated app
 
 - **Recent undo:** use point-in-time recovery within the project's history
-  window. For isolated experiments, branch from the desired timestamp, track
-  the branch per run and remove unused previews.
+  window, except on [branches created by snapshot restore](https://neon.com/docs/guides/backup-restore.md#limitations).
+  If you need to undo a replacement, take a separate snapshot of the target
+  before replacing it and keep it unused for rollback.
+- **Isolated experiments:** branch from the desired timestamp, track the
+  branch per run and remove unused previews.
 - **Milestones:** take a manual snapshot on a root branch before a migration
   or release. Check available slots first. On the sponsored tier, replacing
   the only snapshot means deleting it first. Confirm the user wants to lose

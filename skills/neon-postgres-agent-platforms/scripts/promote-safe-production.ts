@@ -9,8 +9,6 @@
 import "dotenv/config";
 import { getProductionBranchId, neonClient } from "./utils.js";
 
-const apiKey = process.env.NEON_API_KEY?.trim();
-const projectIdEnv = process.env.NEON_PROJECT_ID;
 const [, , sub] = process.argv;
 
 function usage(): void {
@@ -20,38 +18,46 @@ See https://neon.com/blog/promoting-postgres-changes-safely-production
 `);
 }
 
-if (!apiKey || !projectIdEnv) {
-  console.error("Set NEON_API_KEY and NEON_PROJECT_ID.");
-  usage();
-  process.exit(1);
-}
-
-const projectId: string = projectIdEnv;
-
 if (!sub) {
   usage();
   process.exit(1);
 }
 
-const neon = neonClient(apiKey);
-
-async function prodBranchId(): Promise<string> {
-  const id = process.env.NEON_PROD_BRANCH_ID?.trim();
-  if (id) return id;
-  return getProductionBranchId(neon, projectId);
+async function production(devBranchId?: string) {
+  const apiKey = process.env.NEON_API_KEY?.trim();
+  const projectId = process.env.NEON_PROJECT_ID;
+  if (!projectId) {
+    console.error("Set NEON_PROJECT_ID.");
+    process.exit(1);
+  }
+  const neon = apiKey ? neonClient(apiKey) : undefined;
+  const prodId =
+    process.env.NEON_PROD_BRANCH_ID?.trim() ||
+    (neon && (await getProductionBranchId(neon, projectId)));
+  if (devBranchId && devBranchId === prodId) {
+    console.error(
+      "NEON_DEV_BRANCH_ID points to production. Run npm run promote-safe -- bootstrap-dev to create a separate dev branch. Replace the old bootstrap ID with newDevBranchId.",
+    );
+    process.exit(1);
+  }
+  if (!neon || !prodId) {
+    console.error("Set NEON_API_KEY.");
+    process.exit(1);
+  }
+  return { neon, projectId, prodId };
 }
 
 const runId = Date.now();
 
 if (sub === "bootstrap-dev") {
   const newName = process.env.NEON_BOOTSTRAP_DEV_BRANCH_NAME?.trim() || "dev";
-  const pre = await prodBranchId();
+  const { neon, projectId, prodId } = await production();
   console.error(
     `[bootstrap-dev] Snapshot production branch, restore as new branch "${newName}"...`,
   );
   const snapshot = await neon.snapshots.create({
     projectId,
-    branchId: pre,
+    branchId: prodId,
     name:
       process.env.NEON_SNAPSHOT_BOOTSTRAP_NAME?.trim() ??
       `bootstrap-from-prod-${runId}`,
@@ -66,7 +72,7 @@ if (sub === "bootstrap-dev") {
     JSON.stringify(
       {
         phase: "bootstrap-dev",
-        prodBranchId: pre,
+        prodBranchId: prodId,
         snapshotFromProdId: snapshot.id,
         newDevBranchId: branch.id,
         newDevBranchName: newName,
@@ -87,7 +93,7 @@ if (sub === "promote") {
     );
     process.exit(1);
   }
-  const prodId = await prodBranchId();
+  const { neon, projectId, prodId } = await production(devBranchId);
   const preName =
     process.env.NEON_SNAPSHOT_PRE_PROMOTION_NAME?.trim() ??
     `prod_snap_${runId}_pre_promotion`;
@@ -147,7 +153,7 @@ if (sub === "refresh-dev") {
     );
     process.exit(1);
   }
-  const prodId = await prodBranchId();
+  const { neon, projectId, prodId } = await production(devBranchId);
   const snapName =
     process.env.NEON_SNAPSHOT_REFRESH_NAME?.trim() ??
     `prod_snap_${runId}_refresh_dev`;
@@ -194,7 +200,7 @@ if (sub === "rollback-prod") {
     );
     process.exit(1);
   }
-  const prodId = await prodBranchId();
+  const { neon, projectId, prodId } = await production();
 
   console.error("[rollback-prod] Restore snapshot onto prod...");
   const restored = await neon.snapshots.restore({
