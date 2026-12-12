@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { test } from "node:test";
+import { productionIdError } from "./dist/scripts/utils.js";
 
 test("auth-users meta explains Managed Better Auth without credentials", () => {
   const output = execFileSync(
@@ -21,6 +22,21 @@ test("auth-users meta explains Managed Better Auth without credentials", () => {
   );
   assert.ok(envForThisScript.create.includes("NEON_BRANCH_ID"));
   assert.ok(envForThisScript.delete.includes("AUTH_USER_ID"));
+});
+
+test("a detaching dev branch can still be the production replacement", () => {
+  const prod = "br-production";
+  const dev = { restored_as: prod, restore_status: "detaching" };
+  assert.match(productionIdError(dev, prod), /detaching.*retry/i);
+  assert.match(
+    productionIdError({ ...dev, restore_status: "finalized" }, prod),
+    /correct or unset NEON_PROD_BRANCH_ID/i,
+  );
+  assert.equal(
+    productionIdError({ ...dev, restore_status: "restored" }, prod),
+    undefined,
+  );
+  assert.equal(productionIdError(dev, "br-other"), undefined);
 });
 
 for (const command of ["refresh-dev", "promote"]) {

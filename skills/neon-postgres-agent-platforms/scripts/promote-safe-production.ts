@@ -7,9 +7,14 @@
  *   node dist/scripts/promote-safe-production.js <subcommand>
  */
 import "dotenv/config";
-import { getProductionBranchId, neonClient } from "./utils.js";
+import {
+  getProductionBranchId,
+  neonClient,
+  productionIdError,
+} from "./utils.js";
 
 const [, , sub] = process.argv;
+const devBranchId = process.env.NEON_DEV_BRANCH_ID?.trim();
 
 function usage(): void {
   console.error(`Usage: npm run promote-safe -- <bootstrap-dev|promote|refresh-dev|rollback-prod>
@@ -23,7 +28,7 @@ if (!sub) {
   process.exit(1);
 }
 
-async function production(devBranchId?: string) {
+async function production() {
   const apiKey = process.env.NEON_API_KEY?.trim();
   const projectId = process.env.NEON_PROJECT_ID;
   if (!projectId) {
@@ -34,7 +39,7 @@ async function production(devBranchId?: string) {
   const prodOverride = process.env.NEON_PROD_BRANCH_ID?.trim();
   const prodId =
     prodOverride || (neon && (await getProductionBranchId(neon, projectId)));
-  if (devBranchId && devBranchId === prodId) {
+  if ((sub === "promote" || sub === "refresh-dev") && devBranchId === prodId) {
     console.error(
       "NEON_DEV_BRANCH_ID points to production. Run npm run promote-safe -- bootstrap-dev to create a separate dev branch. Replace the old bootstrap ID with newDevBranchId.",
     );
@@ -44,15 +49,11 @@ async function production(devBranchId?: string) {
     console.error("Set NEON_API_KEY.");
     process.exit(1);
   }
-  if (devBranchId && prodOverride) {
+  if (devBranchId && prodOverride && devBranchId !== prodOverride) {
     const dev = await neon.branches.get({ projectId, branchId: devBranchId });
-    if (
-      dev.restore_status === "finalized" &&
-      dev.restored_as === prodOverride
-    ) {
-      console.error(
-        "NEON_DEV_BRANCH_ID replaced the configured production branch. Correct or unset NEON_PROD_BRANCH_ID, then run npm run promote-safe -- bootstrap-dev to create a separate dev branch. Set NEON_DEV_BRANCH_ID to newDevBranchId.",
-      );
+    const error = productionIdError(dev, prodOverride);
+    if (error) {
+      console.error(error);
       process.exit(1);
     }
   }
@@ -98,14 +99,13 @@ if (sub === "bootstrap-dev") {
 }
 
 if (sub === "promote") {
-  const devBranchId = process.env.NEON_DEV_BRANCH_ID?.trim();
   if (!devBranchId) {
     console.error(
       "Set NEON_DEV_BRANCH_ID (branch whose state you promote to production).",
     );
     process.exit(1);
   }
-  const { neon, projectId, prodId } = await production(devBranchId);
+  const { neon, projectId, prodId } = await production();
   const preName =
     process.env.NEON_SNAPSHOT_PRE_PROMOTION_NAME?.trim() ??
     `prod_snap_${runId}_pre_promotion`;
@@ -158,14 +158,13 @@ if (sub === "promote") {
 }
 
 if (sub === "refresh-dev") {
-  const devBranchId = process.env.NEON_DEV_BRANCH_ID?.trim();
   if (!devBranchId) {
     console.error(
       "Set NEON_DEV_BRANCH_ID (branch to refresh from current prod).",
     );
     process.exit(1);
   }
-  const { neon, projectId, prodId } = await production(devBranchId);
+  const { neon, projectId, prodId } = await production();
   const snapName =
     process.env.NEON_SNAPSHOT_REFRESH_NAME?.trim() ??
     `prod_snap_${runId}_refresh_dev`;

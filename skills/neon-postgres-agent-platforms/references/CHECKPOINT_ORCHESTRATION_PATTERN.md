@@ -44,7 +44,10 @@ it's no longer needed.
    stays stable. For a protected target, retrieve fresh connection strings
    because the role passwords change. Resolve the app's secret references
    using the current database credentials.
-4. Verify the app against the restored branch before resuming traffic.
+4. The [restore rolls back Postgres data](https://neon.com/docs/concepts/branch-your-backend#limits-and-caveats),
+   including Managed Better Auth data. Object Storage and deployed Functions
+   stay at their current versions. Reconcile objects and deploy compatible
+   Functions separately, then verify the app before resuming traffic.
    Retain the previous branch until rollback is no longer needed, then
    remove it to avoid extra storage charges.
 
@@ -53,8 +56,9 @@ it's no longer needed.
 To test both IDs saved by an older `bootstrap-dev`, export `NEON_API_KEY`
 and `NEON_ORG_ID` for a test organization. In `scripts/`, run
 `npm run build && node --test promote-safe.live.mjs`. The test creates a
-disposable project, reproduces the replacement, checks that `refresh-dev`
-and `promote` leave branch and snapshot IDs unchanged, then deletes the project.
+disposable project and checks that all four commands refuse the stale pair
+without changing branch or snapshot IDs. It then corrects the production ID,
+reuses the rollback snapshot, verifies a dev refresh and deletes the project.
 
 Use a disposable project with a default root branch and room for more
 root branches and manual snapshots. Set `NEON_PROJECT_ID` and follow the

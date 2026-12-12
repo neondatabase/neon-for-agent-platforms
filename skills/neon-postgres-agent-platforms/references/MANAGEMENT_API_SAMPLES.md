@@ -96,8 +96,10 @@ clean up.
 
 Run `npm run promote-safe -- <subcommand>`. Production defaults to the
 project's default branch; override with `NEON_PROD_BRANCH_ID`. Promotion
-replaces the entire target state. Writes made only to production since
-dev diverged won't be in the promoted snapshot.
+replaces production's Postgres data, including Managed Better Auth data.
+The promoted snapshot omits writes made only to production since dev diverged.
+[Restores leave Object Storage and deployed Functions unchanged](https://neon.com/docs/concepts/branch-your-backend#limits-and-caveats).
+Coordinate any changes to them separately before resuming traffic.
 
 | Subcommand | Effect | Optional names |
 | --- | --- | --- |
@@ -105,6 +107,11 @@ dev diverged won't be in the promoted snapshot.
 | `promote` | Snapshot production for rollback, snapshot the dev root `NEON_DEV_BRANCH_ID`, then replace production. Needs two free manual snapshot slots, so it won't fit the sponsored tier. | `NEON_SNAPSHOT_PRE_PROMOTION_NAME`, `NEON_SNAPSHOT_DEV_CANDIDATE_NAME` |
 | `refresh-dev` | Snapshot production and replace `NEON_DEV_BRANCH_ID`. | `NEON_SNAPSHOT_REFRESH_NAME` |
 | `rollback-prod` | Replace production with `NEON_SNAPSHOT_ID`, for example the `rollbackSnapshotId` from `promote`. | |
+
+If an older `bootstrap-dev` replaced production, verify the active production
+ID and correct `NEON_PROD_BRANCH_ID` first. If the saved dev branch was
+deleted, unset `NEON_DEV_BRANCH_ID`. Run `bootstrap-dev` again with
+`NEON_BOOTSTRAP_DEV_BRANCH_NAME` set to an unused name, then save the new dev ID.
 
 The three replacement commands accept `NEON_RESTORE_BACKUP_BRANCH_NAME`.
 Each snapshot can be finalized only once. Track that status before offering
