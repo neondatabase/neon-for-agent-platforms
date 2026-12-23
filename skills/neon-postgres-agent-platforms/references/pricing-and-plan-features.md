@@ -24,7 +24,7 @@ is billed separately.
 Neon sponsors the free organization. Use the live [Agent pricing and program
 benefits](https://neon.com/docs/introduction/agent-plan.md#pricing) for
 paid rates, transfer allowances and credit amounts. General use credits are
-for platforms that aren't already enrolled in the Neon Startup Program.
+for platforms that aren't already enrolled in the Databricks Startup Program.
 
 ## Track consumption
 
