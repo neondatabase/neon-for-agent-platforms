@@ -117,8 +117,10 @@ For a transfer between your Agent Plan organizations:
    with up to 400 IDs. The [transfer requirements](https://neon.com/docs/manage/orgs-project-transfer.md)
    cover plan and capacity failures (406) and active integrations (422).
 3. After success, record the destination organization and tier, switch to
-   its organization key and update quotas and compute settings. The database
-   connection string stays valid. [Project-scoped keys](https://neon.com/docs/manage/api-keys.md)
+   its organization key and update quotas and compute settings.
+   A `settings.quota` update replaces the whole object, so send every
+   limit the destination tier needs. The database connection string stays valid.
+   [Project-scoped keys](https://neon.com/docs/manage/api-keys.md)
    from the source organization stop working. Replace them in the destination.
 
 ## SDK vs agent tools
